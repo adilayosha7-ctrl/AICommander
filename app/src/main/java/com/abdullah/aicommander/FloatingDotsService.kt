@@ -16,6 +16,9 @@ import android.view.WindowManager
 import android.widget.TextView
 import android.widget.LinearLayout
 import android.widget.Button
+import android.widget.Toast
+import android.media.AudioManager
+import android.media.ToneGenerator
 import kotlin.math.abs
 
 class FloatingDotsService : Service() {
@@ -27,6 +30,8 @@ class FloatingDotsService : Service() {
     private var redParams: WindowManager.LayoutParams? = null
     private var controlPanel: LinearLayout? = null
     private var monitoringEnabled = false
+    private var greenCompleted = false
+    private var redCompleted = false
     private var previousGreen: IntArray? = null
     private var previousRed: IntArray? = null
     private var busy = false
@@ -119,6 +124,8 @@ class FloatingDotsService : Service() {
             setBackgroundColor(Color.rgb(22, 130, 65))
             setOnClickListener {
                 monitoringEnabled = true
+                greenCompleted = false
+                redCompleted = false
                 previousGreen = null
                 previousRed = null
                 text = "يعمل"
@@ -131,6 +138,8 @@ class FloatingDotsService : Service() {
             setBackgroundColor(Color.rgb(180, 45, 45))
             setOnClickListener {
                 monitoringEnabled = false
+                greenCompleted = false
+                redCompleted = false
                 previousGreen = null
                 previousRed = null
                 text = "متوقف"
@@ -167,8 +176,8 @@ class FloatingDotsService : Service() {
             access.captureForDots { bitmap ->
                 try {
                     if (bitmap != null) {
-                        checkDot(bitmap, true)
-                        checkDot(bitmap, false)
+                        if (!greenCompleted) checkGreen(bitmap)
+                        else if (!redCompleted) checkRed(bitmap)
                         bitmap.recycle()
                     }
                 } finally {
@@ -179,17 +188,14 @@ class FloatingDotsService : Service() {
         }
     }
 
-    private fun checkDot(bitmap: Bitmap, isGreen: Boolean) {
-        val p = if (isGreen) greenParams else redParams
-        val view = if (isGreen) green else red
-        if (p == null || view == null) return
+    private fun regionSample(bitmap: Bitmap, p: WindowManager.LayoutParams): IntArray? {
         val cx = p.x + dotSize / 2
         val top = p.y + dotSize + 5
         val left = (cx - 48).coerceIn(0, bitmap.width - 1)
         val right = (cx + 48).coerceIn(1, bitmap.width)
         val bottom = (top + 92).coerceIn(1, bitmap.height)
         val y0 = top.coerceIn(0, bitmap.height - 1)
-        if (right <= left || bottom <= y0) return
+        if (right <= left || bottom <= y0) return null
         val sample = IntArray(64)
         var k = 0
         for (gy in 0 until 8) for (gx in 0 until 8) {
@@ -197,28 +203,72 @@ class FloatingDotsService : Service() {
             val py = y0 + (bottom - y0 - 1) * gy / 8
             sample[k++] = bitmap.getPixel(px, py)
         }
-        val previous = if (isGreen) previousGreen else previousRed
-        if (isGreen) previousGreen = sample else previousRed = sample
-        if (previous == null) return
+        return sample
+    }
+
+    private fun hasChanged(previous: IntArray?, sample: IntArray): Boolean {
+        if (previous == null) return false
         var changed = 0
         for (i in sample.indices) {
             val a = previous[i]; val b = sample[i]
             val delta = abs(Color.red(a)-Color.red(b)) + abs(Color.green(a)-Color.green(b)) + abs(Color.blue(a)-Color.blue(b))
             if (delta > 95) changed++
         }
-        val now = System.currentTimeMillis()
-        val last = if (isGreen) lastGreen else lastRed
-        if (changed >= 12 && now - last > 3500) {
-            if (isGreen) lastGreen = now else lastRed = now
-            if (isGreen) previousGreen = null else previousRed = null
-            val tapX = cx.toFloat()
-            val tapY = (y0 + (bottom - y0) / 2).toFloat()
-            view.visibility = View.INVISIBLE
-            handler.postDelayed({
-                CommanderAccessibilityService.active?.runDotGesture(tapX, tapY, if (isGreen) 90L else 5000L)
-                handler.postDelayed({ view.visibility = View.VISIBLE }, if (isGreen) 250L else 5100L)
-            }, 100)
+        return changed >= 12
+    }
+
+    private fun alertPress(message: String) {
+        Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+        try {
+            val tone = ToneGenerator(AudioManager.STREAM_NOTIFICATION, 85)
+            tone.startTone(ToneGenerator.TONE_PROP_BEEP, 180)
+            handler.postDelayed({ tone.release() }, 300)
+        } catch (_: Exception) { }
+    }
+
+    private fun checkGreen(bitmap: Bitmap) {
+        val p = greenParams ?: return
+        val sample = regionSample(bitmap, p) ?: return
+        val previous = previousGreen
+        previousGreen = sample
+        if (!hasChanged(previous, sample) || System.currentTimeMillis() - lastGreen < 3500) return
+
+        lastGreen = System.currentTimeMillis()
+        greenCompleted = true
+        previousGreen = null
+        val x = (p.x + dotSize / 2).toFloat()
+        val y = (p.y + dotSize + 51).toFloat()
+        green?.visibility = View.INVISIBLE
+        alertPress("النقطة الخضراء: تم تنفيذ الضغطة")
+        handler.postDelayed({
+            CommanderAccessibilityService.active?.runDotGesture(x, y, 90L)
+            handler.postDelayed({ green?.visibility = View.VISIBLE }, 250L)
+        }, 100L)
+    }
+
+    private fun checkRed(bitmap: Bitmap) {
+        val p = redParams ?: return
+        val sample = regionSample(bitmap, p) ?: return
+        // The red dot is armed only after green has completed. It waits for the
+        // blue/navy accept button to appear directly under the red marker.
+        var bluePixels = 0
+        for (color in sample) {
+            val r = Color.red(color); val g = Color.green(color); val b = Color.blue(color)
+            if (b > r + 18 && b > g + 12 && b > 35) bluePixels++
         }
+        if (bluePixels < 8 || System.currentTimeMillis() - lastRed < 3500) return
+
+        lastRed = System.currentTimeMillis()
+        redCompleted = true
+        previousRed = null
+        val x = (p.x + dotSize / 2).toFloat()
+        val y = (p.y + dotSize / 2).toFloat()
+        red?.visibility = View.INVISIBLE
+        alertPress("النقطة الحمراء: ضغط مطوّل على الزر الأزرق")
+        handler.postDelayed({
+            CommanderAccessibilityService.active?.runDotGesture(x, y, 5000L)
+            handler.postDelayed({ red?.visibility = View.VISIBLE }, 5100L)
+        }, 100L)
     }
 
     override fun onDestroy() {
