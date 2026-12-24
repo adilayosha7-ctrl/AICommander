@@ -59,7 +59,7 @@ class FloatingDotsService : Service() {
         }
         val pref = getSharedPreferences("dots", MODE_PRIVATE)
         val x = pref.getInt(if (isGreen) "green_x" else "red_x", if (isGreen) 60 else 150)
-        val y = pref.getInt(if (isGreen) "green_y" else "350")
+        val y = pref.getInt(if (isGreen) "green_y" else "red_y", 350)
         val params = WindowManager.LayoutParams(
             dotSize, dotSize, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
