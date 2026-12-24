@@ -124,11 +124,12 @@ class FloatingDotsService : Service() {
             setBackgroundColor(Color.rgb(22, 130, 65))
             setOnClickListener {
                 monitoringEnabled = true
-                greenCompleted = false
+                greenCompleted = true
                 redCompleted = false
                 previousGreen = null
                 previousRed = null
                 text = "يعمل"
+                executeGreenFirstTap()
             }
         }
         val stop = Button(this).apply {
@@ -186,6 +187,19 @@ class FloatingDotsService : Service() {
                 }
             }
         }
+    }
+
+
+    private fun executeGreenFirstTap() {
+        val p = greenParams ?: return
+        val x = (p.x + dotSize / 2).toFloat()
+        val y = (p.y + dotSize + 51).toFloat()
+        green?.visibility = View.INVISIBLE
+        alertPress("النقطة الخضراء: تم تنفيذ الضغطة الأولى")
+        handler.postDelayed({
+            CommanderAccessibilityService.active?.runDotGesture(x, y, 100L)
+            handler.postDelayed({ green?.visibility = View.VISIBLE }, 250L)
+        }, 120L)
     }
 
     private fun regionSample(bitmap: Bitmap, p: WindowManager.LayoutParams): IntArray? {
