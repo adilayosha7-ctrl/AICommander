@@ -14,6 +14,8 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.TextView
+import android.widget.LinearLayout
+import android.widget.Button
 import kotlin.math.abs
 
 class FloatingDotsService : Service() {
@@ -23,6 +25,8 @@ class FloatingDotsService : Service() {
     private var red: TextView? = null
     private var greenParams: WindowManager.LayoutParams? = null
     private var redParams: WindowManager.LayoutParams? = null
+    private var controlPanel: LinearLayout? = null
+    private var monitoringEnabled = false
     private var previousGreen: IntArray? = null
     private var previousRed: IntArray? = null
     private var busy = false
@@ -35,6 +39,7 @@ class FloatingDotsService : Service() {
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
         addDot(true)
         addDot(false)
+        addControlPanel()
         handler.post(scanLoop)
     }
 
@@ -94,10 +99,70 @@ class FloatingDotsService : Service() {
         if (isGreen) { green = dot; greenParams = params } else { red = dot; redParams = params }
     }
 
+
+    private fun addControlPanel() {
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(8, 6, 8, 6)
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(45, 45, 52))
+                cornerRadius = 24f
+                setStroke(2, Color.WHITE)
+            }
+            elevation = 16f
+        }
+        val start = Button(this).apply {
+            text = "تشغيل"
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            setBackgroundColor(Color.rgb(22, 130, 65))
+            setOnClickListener {
+                monitoringEnabled = true
+                previousGreen = null
+                previousRed = null
+                text = "يعمل"
+            }
+        }
+        val stop = Button(this).apply {
+            text = "إيقاف"
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            setBackgroundColor(Color.rgb(180, 45, 45))
+            setOnClickListener {
+                monitoringEnabled = false
+                previousGreen = null
+                previousRed = null
+                text = "متوقف"
+                start.text = "تشغيل"
+            }
+        }
+        panel.addView(start, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+        panel.addView(stop, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+        val params = WindowManager.LayoutParams(
+            WRAP_CONTENT, WRAP_CONTENT, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL; y = (90 * resources.displayMetrics.density).toInt() }
+        var downX = 0f
+        var downY = 0f
+        var startX = 0
+        var startY = 0
+        panel.setOnTouchListener { _, event ->
+            when (event.action) {
+                MotionEvent.ACTION_DOWN -> { downX = event.rawX; downY = event.rawY; startX = params.x; startY = params.y; false }
+                MotionEvent.ACTION_MOVE -> { params.x = startX + (event.rawX-downX).toInt(); params.y = startY + (event.rawY-downY).toInt(); wm.updateViewLayout(panel, params); true }
+                else -> false
+            }
+        }
+        wm.addView(panel, params)
+        controlPanel = panel
+    }
+
     private val scanLoop = object : Runnable {
         override fun run() {
             val access = CommanderAccessibilityService.active
-            if (access == null || busy) { handler.postDelayed(this, 1000); return }
+            if (!monitoringEnabled || access == null || busy) { handler.postDelayed(this, 1000); return }
             busy = true
             access.captureForDots { bitmap ->
                 try {
@@ -160,6 +225,8 @@ class FloatingDotsService : Service() {
         handler.removeCallbacksAndMessages(null)
         green?.let { try { wm.removeView(it) } catch (_: Exception) {} }
         red?.let { try { wm.removeView(it) } catch (_: Exception) {} }
+        controlPanel?.let { try { wm.removeView(it) } catch (_: Exception) {} }
+        controlPanel = null
         green = null; red = null
         super.onDestroy()
     }
