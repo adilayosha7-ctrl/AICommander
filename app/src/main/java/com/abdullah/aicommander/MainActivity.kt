@@ -3,6 +3,7 @@ package com.abdullah.aicommander
 import android.content.Intent
 import android.os.Bundle
 import android.provider.Settings
+import android.net.Uri
 import android.speech.RecognizerIntent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -77,6 +78,29 @@ class MainActivity : ComponentActivity() {
                         onClick = { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
                         modifier = Modifier.fillMaxWidth()
                     ) { Text("إعداد صلاحية التحكم بالشاشة") }
+
+                    Button(
+                        onClick = {
+                            if (!Settings.canDrawOverlays(this@MainActivity)) {
+                                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+                                status = "اسمح بالظهور فوق التطبيقات، ثم ارجع واضغط تشغيل النقطتين"
+                            } else if (CommanderAccessibilityService.active == null) {
+                                status = "فعّل خدمة إمكانية الوصول أولاً حتى تتمكن النقطتان من قراءة الشاشة"
+                            } else {
+                                startService(Intent(this@MainActivity, FloatingDotsService::class.java))
+                                status = "بدأت مراقبة الشاشة بالنقطتين"
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("تشغيل النقطتين العائمتين") }
+                    OutlinedButton(
+                        onClick = {
+                            stopService(Intent(this@MainActivity, FloatingDotsService::class.java))
+                            status = "تم إيقاف النقطتين"
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("إيقاف النقطتين") }
+                    Text("ضع كل دائرة فوق المنطقة التي تريد مراقبتها. الخضراء تنفذ نقرة، والحمراء ضغطة 5 ثوانٍ عند تغير المنطقة أسفلها.")
                     Text("أوامر تجريبية")
                     listOf("افتح الإعدادات", "افتح الكاميرا", "افتح واتساب", "افتح يوتيوب", "رجوع", "الرئيسية", "انزل للأسفل").forEach { sample ->
                         OutlinedButton(
