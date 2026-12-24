@@ -26,19 +26,41 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val prefs = getSharedPreferences("commander", MODE_PRIVATE)
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
                 var input by remember { mutableStateOf("") }
+                var autoAccept by remember { mutableStateOf(prefs.getBoolean("auto_accept_baly", false)) }
                 Column(
                     Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     Text("AI Commander", style = MaterialTheme.typography.headlineLarge)
-                    Text("مساعدك الذكي للتحكم المصرّح به بالجهاز")
+                    Text("مساعدك للتحكم المحلي بالجهاز")
                     Card { Column(Modifier.padding(16.dp)) {
                         Text("حالة المساعد")
                         Text(status, color = MaterialTheme.colorScheme.primary)
                     } }
+                    Card {
+                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("القبول التلقائي لرحلات بَلي", style = MaterialTheme.typography.titleMedium)
+                                    Text(if (autoAccept) "مفعّل: سيراقب شاشة بَلي ويحاول فتح بطاقة الرحلة ثم ضغط قبول 3 ثوانٍ." else "متوقف")
+                                }
+                                Switch(checked = autoAccept, onCheckedChange = {
+                                    autoAccept = it
+                                    prefs.edit().putBoolean("auto_accept_baly", it).apply()
+                                    status = if (it) "تم تشغيل مراقبة بَلي" else "تم إيقاف القبول التلقائي"
+                                })
+                            }
+                            Text(
+                                "تنبيه: عند التفعيل قد يقبل أي رحلة تظهر في صفحة بين المحافظات. راقب التطبيق وأوقف الميزة متى شئت.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    }
                     OutlinedTextField(
                         value = input, onValueChange = { input = it },
                         label = { Text("اكتب أمرك بالعربي") }, modifier = Modifier.fillMaxWidth()
@@ -62,7 +84,7 @@ class MainActivity : ComponentActivity() {
                             modifier = Modifier.fillMaxWidth()
                         ) { Text(sample) }
                     }
-                    Text("هذه نسخة أولية: لا يوجد اتصال بنموذج ذكاء اصطناعي سحابي بعد. بعض التطبيقات تمنع التحكم الآلي.")
+                    Text("العمل محلياً دون اتصال ذكاء اصطناعي. تعتمد مراقبة بَلي على النصوص التي يتيحها التطبيق لخدمة إمكانية الوصول، وقد تحتاج ضبطاً بعد الاختبار.")
                 }
             }
         }
