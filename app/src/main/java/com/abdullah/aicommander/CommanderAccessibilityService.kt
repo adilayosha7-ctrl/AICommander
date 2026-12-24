@@ -3,6 +3,8 @@ package com.abdullah.aicommander
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.graphics.Path
+import android.graphics.Bitmap
+import android.view.Display
 import android.graphics.Rect
 import android.os.Handler
 import android.os.Looper
@@ -206,6 +208,32 @@ class CommanderAccessibilityService : AccessibilityService() {
     override fun onInterrupt() {
         handler.removeCallbacksAndMessages(null)
         resetScreenState()
+    }
+
+
+    fun captureForDots(callback: (Bitmap?) -> Unit) {
+        if (android.os.Build.VERSION.SDK_INT < 30) { callback(null); return }
+        try {
+            takeScreenshot(Display.DEFAULT_DISPLAY, mainExecutor, object : TakeScreenshotCallback {
+                override fun onSuccess(result: ScreenshotResult) {
+                    val bitmap = try {
+                        Bitmap.wrapHardwareBuffer(result.hardwareBuffer, result.colorSpace)
+                            ?.copy(Bitmap.Config.ARGB_8888, false)
+                    } catch (_: Exception) { null }
+                    result.hardwareBuffer.close()
+                    callback(bitmap)
+                }
+                override fun onFailure(errorCode: Int) { callback(null) }
+            })
+        } catch (_: Exception) { callback(null) }
+    }
+
+    fun runDotGesture(x: Float, y: Float, holdMs: Long) {
+        val path = Path().apply { moveTo(x, y) }
+        val gesture = GestureDescription.Builder()
+            .addStroke(GestureDescription.StrokeDescription(path, 0, holdMs))
+            .build()
+        dispatchGesture(gesture, null, handler)
     }
 
     fun clickText(target: String): Boolean {
