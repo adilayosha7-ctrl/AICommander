@@ -124,12 +124,11 @@ class FloatingDotsService : Service() {
             setBackgroundColor(Color.rgb(22, 130, 65))
             setOnClickListener {
                 monitoringEnabled = true
-                greenCompleted = true
+                greenCompleted = false
                 redCompleted = false
                 previousGreen = null
                 previousRed = null
                 text = "يعمل"
-                executeGreenFirstTap()
             }
         }
         val stop = Button(this).apply {
@@ -193,7 +192,7 @@ class FloatingDotsService : Service() {
     private fun executeGreenFirstTap() {
         val p = greenParams ?: return
         val x = (p.x + dotSize / 2).toFloat()
-        val y = (p.y + dotSize + 51).toFloat()
+        val y = (p.y + dotSize / 2).toFloat()
         green?.visibility = View.INVISIBLE
         alertPress("النقطة الخضراء: تم تنفيذ الضغطة الأولى")
         handler.postDelayed({
@@ -202,19 +201,32 @@ class FloatingDotsService : Service() {
         }, 120L)
     }
 
+    // Green monitors a coarse grid over the entire display.
+    private fun fullScreenSample(bitmap: Bitmap): IntArray {
+        val sample = IntArray(256)
+        var k = 0
+        for (gy in 0 until 16) for (gx in 0 until 16) {
+            val px = ((gx + 0.5f) * bitmap.width / 16f).toInt().coerceIn(0, bitmap.width - 1)
+            val py = ((gy + 0.5f) * bitmap.height / 16f).toInt().coerceIn(0, bitmap.height - 1)
+            sample[k++] = bitmap.getPixel(px, py)
+        }
+        return sample
+    }
+
+    // Red watches the area centered on its marker, where the user positions the blue button.
     private fun regionSample(bitmap: Bitmap, p: WindowManager.LayoutParams): IntArray? {
         val cx = p.x + dotSize / 2
-        val top = p.y + dotSize + 5
-        val left = (cx - 48).coerceIn(0, bitmap.width - 1)
-        val right = (cx + 48).coerceIn(1, bitmap.width)
-        val bottom = (top + 92).coerceIn(1, bitmap.height)
-        val y0 = top.coerceIn(0, bitmap.height - 1)
-        if (right <= left || bottom <= y0) return null
+        val cy = p.y + dotSize / 2
+        val left = (cx - 52).coerceIn(0, bitmap.width - 1)
+        val right = (cx + 52).coerceIn(1, bitmap.width)
+        val top = (cy - 38).coerceIn(0, bitmap.height - 1)
+        val bottom = (cy + 38).coerceIn(1, bitmap.height)
+        if (right <= left || bottom <= top) return null
         val sample = IntArray(64)
         var k = 0
         for (gy in 0 until 8) for (gx in 0 until 8) {
             val px = left + (right - left - 1) * gx / 8
-            val py = y0 + (bottom - y0 - 1) * gy / 8
+            val py = top + (bottom - top - 1) * gy / 8
             sample[k++] = bitmap.getPixel(px, py)
         }
         return sample
@@ -242,7 +254,7 @@ class FloatingDotsService : Service() {
 
     private fun checkGreen(bitmap: Bitmap) {
         val p = greenParams ?: return
-        val sample = regionSample(bitmap, p) ?: return
+        val sample = fullScreenSample(bitmap)
         val previous = previousGreen
         previousGreen = sample
         if (!hasChanged(previous, sample) || System.currentTimeMillis() - lastGreen < 3500) return
@@ -251,7 +263,7 @@ class FloatingDotsService : Service() {
         greenCompleted = true
         previousGreen = null
         val x = (p.x + dotSize / 2).toFloat()
-        val y = (p.y + dotSize + 51).toFloat()
+        val y = (p.y + dotSize / 2).toFloat()
         green?.visibility = View.INVISIBLE
         alertPress("النقطة الخضراء: تم تنفيذ الضغطة")
         handler.postDelayed({
