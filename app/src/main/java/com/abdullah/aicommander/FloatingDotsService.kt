@@ -5,6 +5,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -48,7 +49,11 @@ class FloatingDotsService : Service() {
             textSize = 34f
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
-            setBackgroundColor(if (isGreen) Color.rgb(22, 163, 74) else Color.rgb(220, 38, 38))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(if (isGreen) Color.rgb(22, 163, 74) else Color.rgb(220, 38, 38))
+                setStroke((2 * resources.displayMetrics.density).toInt(), Color.WHITE)
+            }
             alpha = 0.88f
             elevation = 12f
         }
