@@ -171,7 +171,7 @@ class FloatingDotsService : Service() {
     private val scanLoop = object : Runnable {
         override fun run() {
             val access = CommanderAccessibilityService.active
-            if (!monitoringEnabled || access == null || busy) { handler.postDelayed(this, 1000); return }
+            if (!monitoringEnabled || access == null || busy) { handler.postDelayed(this, 400); return }
             busy = true
             access.captureForDots { bitmap ->
                 try {
@@ -182,7 +182,7 @@ class FloatingDotsService : Service() {
                     }
                 } finally {
                     busy = false
-                    handler.postDelayed(this, 850)
+                    handler.postDelayed(this, 300)
                 }
             }
         }
@@ -294,7 +294,7 @@ class FloatingDotsService : Service() {
         handler.postDelayed({
             CommanderAccessibilityService.active?.runDotGesture(x, y, 5000L)
             handler.postDelayed({ red?.visibility = View.VISIBLE }, 5100L)
-        }, 100L)
+        }, 40L)
     }
 
     override fun onDestroy() {
