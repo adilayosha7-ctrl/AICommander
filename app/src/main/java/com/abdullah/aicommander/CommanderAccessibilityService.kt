@@ -20,10 +20,8 @@ class CommanderAccessibilityService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null || !autoAcceptEnabled()) return
-        if (!isBalyScreen()) {
-            resetScreenState()
-            return
-        }
+        // Do not depend on the app's package name: Baly variants may use a different package ID.
+        // The scanner itself verifies the visible intercity screen text before taking action.
         handler.removeCallbacks(scanRunnable)
         handler.postDelayed(scanRunnable, 350)
     }
@@ -51,7 +49,7 @@ class CommanderAccessibilityService : AccessibilityService() {
     }
 
     private fun scanBalyScreen() {
-        if (!autoAcceptEnabled() || !isBalyScreen()) return
+        if (!autoAcceptEnabled()) return
         val root = rootInActiveWindow ?: return
         val texts = collectText(root)
         val allText = texts.joinToString(" ").lowercase()
