@@ -29,8 +29,8 @@ internal object SmartAlertSound {
                     val local = i - noteStart
                     val noteLength = (SAMPLE_RATE * NOTE_SECONDS).toInt()
                     val t = local.toDouble() / SAMPLE_RATE
-                    val attack = (local / (SAMPLE_RATE * 0.025)).coerceIn(0, 1).toDouble()
-                    val release = ((noteLength - local) / (SAMPLE_RATE * 0.045)).coerceIn(0, 1).toDouble()
+                    val attack = (local.toDouble() / (SAMPLE_RATE * 0.025)).coerceIn(0.0, 1.0)
+                    val release = ((noteLength - local).toDouble() / (SAMPLE_RATE * 0.045)).coerceIn(0.0, 1.0)
                     val envelope = minOf(attack, release)
                     val fundamental = sin(2.0 * PI * notes[noteIndex] * t)
                     val harmonic = 0.22 * sin(2.0 * PI * notes[noteIndex] * 2.0 * t)
