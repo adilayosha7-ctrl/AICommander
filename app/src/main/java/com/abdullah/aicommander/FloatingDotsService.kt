@@ -17,8 +17,6 @@ import android.widget.TextView
 import android.widget.LinearLayout
 import android.widget.Button
 import android.widget.Toast
-import android.media.AudioManager
-import android.media.ToneGenerator
 import kotlin.math.abs
 
 class FloatingDotsService : Service() {
@@ -245,11 +243,7 @@ class FloatingDotsService : Service() {
 
     private fun alertPress(message: String) {
         Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
-        try {
-            val tone = ToneGenerator(AudioManager.STREAM_NOTIFICATION, 85)
-            tone.startTone(ToneGenerator.TONE_PROP_BEEP, 180)
-            handler.postDelayed({ tone.release() }, 300)
-        } catch (_: Exception) { }
+        SmartAlertSound.play(this)
     }
 
     private fun checkGreen(bitmap: Bitmap) {
