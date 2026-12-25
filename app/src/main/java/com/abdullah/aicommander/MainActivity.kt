@@ -1,6 +1,9 @@
 package com.abdullah.aicommander
 
 import android.content.Intent
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.Bundle
 import android.provider.Settings
 import android.net.Uri
@@ -20,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
@@ -343,6 +347,8 @@ private fun CommanderHome(
                     FeatureTile("الإعدادات", Icons.Default.Settings, Modifier.weight(1f))
                 }
 
+                NetworkStatusCard()
+
                 SectionCard(title = "حالة المساعد", icon = Icons.Default.Verified) {
                     Text(status, color = Cyan, fontWeight = FontWeight.SemiBold)
                 }
@@ -394,6 +400,51 @@ private fun CommanderHome(
                     color = Color(0xFF7383A3), fontSize = 11.sp, textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp))
             }
+        }
+    }
+}
+
+
+@Composable
+private fun NetworkStatusCard() {
+    val context = LocalContext.current
+    var networkState by remember { mutableStateOf("جارٍ فحص الاتصال") }
+    var networkDetail by remember { mutableStateOf("يتم تحديث الحالة كل 5 ثوانٍ") }
+    var connected by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            val network = manager.activeNetwork
+            val capabilities = network?.let { manager.getNetworkCapabilities(it) }
+            connected = capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true &&
+                capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+            val wifi = capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+            val mobile = capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true
+            networkState = when {
+                !connected -> "لا يوجد اتصال بالإنترنت"
+                wifi -> "متصل عبر Wi-Fi"
+                mobile -> "متصل عبر بيانات الهاتف"
+                else -> "متصل بالإنترنت"
+            }
+            networkDetail = if (connected) "الاتصال متاح للتطبيقات" else "تحقق من الشبكة أو بيانات الهاتف"
+            delay(5000)
+        }
+    }
+
+    SectionCard(title = "مراقبة الإنترنت", icon = Icons.Default.Wifi) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(networkState, color = if (connected) Color(0xFF75EBC7) else Color(0xFFFFC36A),
+                    fontWeight = FontWeight.SemiBold)
+                Text(networkDetail, color = Muted, fontSize = 12.sp)
+            }
+            Icon(
+                if (connected) Icons.Default.Wifi else Icons.Default.WifiOff,
+                contentDescription = null,
+                tint = if (connected) Color(0xFF75EBC7) else Color(0xFFFFC36A),
+                modifier = Modifier.size(28.dp)
+            )
         }
     }
 }
