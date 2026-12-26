@@ -180,7 +180,7 @@ class FloatingDotsService : Service() {
                     }
                 } finally {
                     busy = false
-                    handler.postDelayed(this, 150)
+                    handler.postDelayed(this, 100)
                 }
             }
         }
