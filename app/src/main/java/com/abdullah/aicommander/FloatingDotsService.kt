@@ -180,7 +180,7 @@ class FloatingDotsService : Service() {
                     }
                 } finally {
                     busy = false
-                    handler.postDelayed(this, 300)
+                    handler.postDelayed(this, 150)
                 }
             }
         }
@@ -190,7 +190,7 @@ class FloatingDotsService : Service() {
     private fun executeGreenFirstTap() {
         val p = greenParams ?: return
         val x = (p.x + dotSize / 2).toFloat()
-        val y = (p.y + dotSize / 2).toFloat()
+        val y = (p.y + dotSize / 2 + (60 * resources.displayMetrics.density).toInt()).toFloat()
         green?.visibility = View.INVISIBLE
         alertPress("النقطة الخضراء: تم تنفيذ الضغطة الأولى")
         handler.postDelayed({
@@ -214,11 +214,11 @@ class FloatingDotsService : Service() {
     // Red watches the rectangle immediately below its marker, where the blue button appears.
     private fun regionSample(bitmap: Bitmap, p: WindowManager.LayoutParams): IntArray? {
         val cx = p.x + dotSize / 2
-        val cy = p.y + dotSize / 2
+        val cy = p.y + dotSize / 2 + (60 * resources.displayMetrics.density).toInt()
         val left = (cx - 52).coerceIn(0, bitmap.width - 1)
         val right = (cx + 52).coerceIn(1, bitmap.width)
-        val boundedTop = (cy - 38).coerceIn(0, bitmap.height - 1)
-        val bottom = (cy + 38).coerceIn(1, bitmap.height)
+        val boundedTop = (cy - 24).coerceIn(0, bitmap.height - 1)
+        val bottom = (cy + 64).coerceIn(1, bitmap.height)
         if (right <= left || bottom <= boundedTop) return null
         val sample = IntArray(64)
         var k = 0
@@ -253,7 +253,7 @@ class FloatingDotsService : Service() {
         val sample = regionSample(bitmap, p) ?: return
         val previous = previousGreen
         previousGreen = sample
-        if (!hasChanged(previous, sample) || System.currentTimeMillis() - lastGreen < 3500) return
+        if (!hasChanged(previous, sample) || System.currentTimeMillis() - lastGreen < 500) return
 
         lastGreen = System.currentTimeMillis()
         greenCompleted = true
@@ -278,15 +278,14 @@ class FloatingDotsService : Service() {
             val r = Color.red(color); val g = Color.green(color); val b = Color.blue(color)
             if (b > r + 18 && b > g + 12 && b > 35) bluePixels++
         }
-        if (bluePixels < 8 || System.currentTimeMillis() - lastRed < 3500) return
+        if (bluePixels < 8 || System.currentTimeMillis() - lastRed < 500) return
 
         lastRed = System.currentTimeMillis()
         redCompleted = true
         previousRed = null
         val x = (p.x + dotSize / 2).toFloat()
-        // Press exactly at the red marker center. The user places the marker
-        // directly over the blue accept button; do not add a downward offset.
-        val y = (p.y + dotSize / 2).toFloat()
+        // Press the blue button area below the red marker.
+        val y = (p.y + dotSize / 2 + (60 * resources.displayMetrics.density).toInt()).toFloat()
         red?.visibility = View.INVISIBLE
         alertPress("النقطة الحمراء: ضغط مطوّل على الزر الأزرق")
         handler.postDelayed({
