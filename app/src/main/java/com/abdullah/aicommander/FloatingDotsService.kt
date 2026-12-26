@@ -199,16 +199,29 @@ class FloatingDotsService : Service() {
         }, 120L)
     }
 
-    // Green monitors a coarse grid over the entire display.
-    private fun fullScreenSample(bitmap: Bitmap): IntArray {
-        val sample = IntArray(256)
-        var k = 0
-        for (gy in 0 until 16) for (gx in 0 until 16) {
-            val px = ((gx + 0.5f) * bitmap.width / 16f).toInt().coerceIn(0, bitmap.width - 1)
-            val py = ((gy + 0.5f) * bitmap.height / 16f).toInt().coerceIn(0, bitmap.height - 1)
-            sample[k++] = bitmap.getPixel(px, py)
+    // Count the blue/yellow pixels belonging to Baly's empty-state illustration.
+    // The illustration sits around the middle of the screen, below the filters.
+    private fun placeholderImagePixelCount(bitmap: Bitmap): Int {
+        val left = (bitmap.width * 0.22f).toInt().coerceIn(0, bitmap.width - 1)
+        val right = (bitmap.width * 0.78f).toInt().coerceIn(left + 1, bitmap.width)
+        val top = (bitmap.height * 0.32f).toInt().coerceIn(0, bitmap.height - 1)
+        val bottom = (bitmap.height * 0.57f).toInt().coerceIn(top + 1, bitmap.height)
+        var count = 0
+        val stepX = 4
+        val stepY = 4
+        for (y in top until bottom step stepY) {
+            for (x in left until right step stepX) {
+                val color = bitmap.getPixel(x, y)
+                val red = Color.red(color)
+                val green = Color.green(color)
+                val blue = Color.blue(color)
+                val isBlueIllustration = blue > 105 && blue > red + 35 && blue > green + 8
+                val isYellowIllustration = red > 150 && green > 125 && blue < 155 &&
+                    red > blue + 35 && green > blue + 20
+                if (isBlueIllustration || isYellowIllustration) count++
+            }
         }
-        return sample
+        return count
     }
 
     // Red watches the rectangle immediately below its marker, where the blue button appears.
@@ -248,24 +261,32 @@ class FloatingDotsService : Service() {
 
     private fun checkGreen(bitmap: Bitmap) {
         val p = greenParams ?: return
-        // Watch only the card area around the green marker, not unrelated
-        // changes elsewhere on the screen.
-        val sample = regionSample(bitmap, p) ?: return
-        val previous = previousGreen
-        previousGreen = sample
-        if (!hasChanged(previous, sample) || System.currentTimeMillis() - lastGreen < 500) return
+        val currentIllustrationPixels = placeholderImagePixelCount(bitmap)
+        val previousIllustrationPixels = previousGreen?.firstOrNull() ?: run {
+            previousGreen = intArrayOf(currentIllustrationPixels)
+            return
+        }
+
+        // Trigger only when the blue/yellow empty-state picture that was
+        // visible before has disappeared, not on arbitrary screen changes.
+        val disappeared = previousIllustrationPixels >= 18 &&
+            currentIllustrationPixels < (previousIllustrationPixels * 0.35f).toInt()
+        if (!disappeared || System.currentTimeMillis() - lastGreen < 700L) {
+            previousGreen = intArrayOf(currentIllustrationPixels)
+            return
+        }
 
         lastGreen = System.currentTimeMillis()
         greenCompleted = true
         previousGreen = null
         val x = (p.x + dotSize / 2).toFloat()
-        val y = (p.y + dotSize / 2).toFloat()
+        val y = (p.y + dotSize / 2 + (60 * resources.displayMetrics.density).toInt()).toFloat()
         green?.visibility = View.INVISIBLE
-        alertPress("النقطة الخضراء: تم اكتشاف تغير قرب البرقية")
+        alertPress("النقطة الخضراء: اختفت صورة الانتظار، تنفيذ الضغطة")
         handler.postDelayed({
             CommanderAccessibilityService.active?.runDotGesture(x, y, 100L)
-            handler.postDelayed({ green?.visibility = View.VISIBLE }, 250L)
-        }, 100L)
+            handler.postDelayed({ green?.visibility = View.VISIBLE }, 180L)
+        }, 30L)
     }
 
     private fun checkRed(bitmap: Bitmap) {
