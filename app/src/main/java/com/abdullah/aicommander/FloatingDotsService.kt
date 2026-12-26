@@ -17,8 +17,6 @@ import android.widget.TextView
 import android.widget.LinearLayout
 import android.widget.Button
 import android.widget.Toast
-import android.media.AudioManager
-import android.media.ToneGenerator
 import kotlin.math.abs
 
 class FloatingDotsService : Service() {
@@ -182,7 +180,7 @@ class FloatingDotsService : Service() {
                     }
                 } finally {
                     busy = false
-                    handler.postDelayed(this, 300)
+                    handler.postDelayed(this, 100)
                 }
             }
         }
@@ -192,7 +190,7 @@ class FloatingDotsService : Service() {
     private fun executeGreenFirstTap() {
         val p = greenParams ?: return
         val x = (p.x + dotSize / 2).toFloat()
-        val y = (p.y + dotSize / 2).toFloat()
+        val y = (p.y + dotSize / 2 + (60 * resources.displayMetrics.density).toInt()).toFloat()
         green?.visibility = View.INVISIBLE
         alertPress("النقطة الخضراء: تم تنفيذ الضغطة الأولى")
         handler.postDelayed({
@@ -201,32 +199,45 @@ class FloatingDotsService : Service() {
         }, 120L)
     }
 
-    // Green monitors a coarse grid over the entire display.
-    private fun fullScreenSample(bitmap: Bitmap): IntArray {
-        val sample = IntArray(256)
-        var k = 0
-        for (gy in 0 until 16) for (gx in 0 until 16) {
-            val px = ((gx + 0.5f) * bitmap.width / 16f).toInt().coerceIn(0, bitmap.width - 1)
-            val py = ((gy + 0.5f) * bitmap.height / 16f).toInt().coerceIn(0, bitmap.height - 1)
-            sample[k++] = bitmap.getPixel(px, py)
+    // Count the blue/yellow pixels belonging to Baly's empty-state illustration.
+    // The illustration sits around the middle of the screen, below the filters.
+    private fun placeholderImagePixelCount(bitmap: Bitmap): Int {
+        val left = (bitmap.width * 0.22f).toInt().coerceIn(0, bitmap.width - 1)
+        val right = (bitmap.width * 0.78f).toInt().coerceIn(left + 1, bitmap.width)
+        val top = (bitmap.height * 0.32f).toInt().coerceIn(0, bitmap.height - 1)
+        val bottom = (bitmap.height * 0.57f).toInt().coerceIn(top + 1, bitmap.height)
+        var count = 0
+        val stepX = 4
+        val stepY = 4
+        for (y in top until bottom step stepY) {
+            for (x in left until right step stepX) {
+                val color = bitmap.getPixel(x, y)
+                val red = Color.red(color)
+                val green = Color.green(color)
+                val blue = Color.blue(color)
+                val isBlueIllustration = blue > 105 && blue > red + 35 && blue > green + 8
+                val isYellowIllustration = red > 150 && green > 125 && blue < 155 &&
+                    red > blue + 35 && green > blue + 20
+                if (isBlueIllustration || isYellowIllustration) count++
+            }
         }
-        return sample
+        return count
     }
 
-    // Red watches the area centered on its marker, where the user positions the blue button.
+    // Red watches the rectangle immediately below its marker, where the blue button appears.
     private fun regionSample(bitmap: Bitmap, p: WindowManager.LayoutParams): IntArray? {
         val cx = p.x + dotSize / 2
-        val cy = p.y + dotSize / 2
+        val cy = p.y + dotSize / 2 + (60 * resources.displayMetrics.density).toInt()
         val left = (cx - 52).coerceIn(0, bitmap.width - 1)
         val right = (cx + 52).coerceIn(1, bitmap.width)
-        val top = (cy - 38).coerceIn(0, bitmap.height - 1)
-        val bottom = (cy + 38).coerceIn(1, bitmap.height)
-        if (right <= left || bottom <= top) return null
+        val boundedTop = (cy - 24).coerceIn(0, bitmap.height - 1)
+        val bottom = (cy + 64).coerceIn(1, bitmap.height)
+        if (right <= left || bottom <= boundedTop) return null
         val sample = IntArray(64)
         var k = 0
         for (gy in 0 until 8) for (gx in 0 until 8) {
             val px = left + (right - left - 1) * gx / 8
-            val py = top + (bottom - top - 1) * gy / 8
+            val py = boundedTop + (bottom - boundedTop - 1) * gy / 8
             sample[k++] = bitmap.getPixel(px, py)
         }
         return sample
@@ -245,31 +256,37 @@ class FloatingDotsService : Service() {
 
     private fun alertPress(message: String) {
         Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
-        try {
-            val tone = ToneGenerator(AudioManager.STREAM_NOTIFICATION, 85)
-            tone.startTone(ToneGenerator.TONE_PROP_BEEP, 180)
-            handler.postDelayed({ tone.release() }, 300)
-        } catch (_: Exception) { }
+        SmartAlertSound.play(this)
     }
 
     private fun checkGreen(bitmap: Bitmap) {
         val p = greenParams ?: return
-        val sample = fullScreenSample(bitmap)
-        val previous = previousGreen
-        previousGreen = sample
-        if (!hasChanged(previous, sample) || System.currentTimeMillis() - lastGreen < 3500) return
+        val currentIllustrationPixels = placeholderImagePixelCount(bitmap)
+        val previousIllustrationPixels = previousGreen?.firstOrNull() ?: run {
+            previousGreen = intArrayOf(currentIllustrationPixels)
+            return
+        }
+
+        // Trigger only when the blue/yellow empty-state picture that was
+        // visible before has disappeared, not on arbitrary screen changes.
+        val disappeared = previousIllustrationPixels >= 18 &&
+            currentIllustrationPixels < (previousIllustrationPixels * 0.35f).toInt()
+        if (!disappeared || System.currentTimeMillis() - lastGreen < 700L) {
+            previousGreen = intArrayOf(currentIllustrationPixels)
+            return
+        }
 
         lastGreen = System.currentTimeMillis()
         greenCompleted = true
         previousGreen = null
         val x = (p.x + dotSize / 2).toFloat()
-        val y = (p.y + dotSize / 2).toFloat()
+        val y = (p.y + dotSize / 2 + (60 * resources.displayMetrics.density).toInt()).toFloat()
         green?.visibility = View.INVISIBLE
-        alertPress("النقطة الخضراء: تم تنفيذ الضغطة")
+        alertPress("النقطة الخضراء: اختفت صورة الانتظار، تنفيذ الضغطة")
         handler.postDelayed({
-            CommanderAccessibilityService.active?.runDotGesture(x, y, 90L)
-            handler.postDelayed({ green?.visibility = View.VISIBLE }, 250L)
-        }, 100L)
+            CommanderAccessibilityService.active?.runDotGesture(x, y, 100L)
+            handler.postDelayed({ green?.visibility = View.VISIBLE }, 180L)
+        }, 30L)
     }
 
     private fun checkRed(bitmap: Bitmap) {
@@ -282,13 +299,14 @@ class FloatingDotsService : Service() {
             val r = Color.red(color); val g = Color.green(color); val b = Color.blue(color)
             if (b > r + 18 && b > g + 12 && b > 35) bluePixels++
         }
-        if (bluePixels < 8 || System.currentTimeMillis() - lastRed < 3500) return
+        if (bluePixels < 8 || System.currentTimeMillis() - lastRed < 500) return
 
         lastRed = System.currentTimeMillis()
         redCompleted = true
         previousRed = null
         val x = (p.x + dotSize / 2).toFloat()
-        val y = (p.y + dotSize / 2).toFloat()
+        // Press the blue button area below the red marker.
+        val y = (p.y + dotSize / 2 + (60 * resources.displayMetrics.density).toInt()).toFloat()
         red?.visibility = View.INVISIBLE
         alertPress("النقطة الحمراء: ضغط مطوّل على الزر الأزرق")
         handler.postDelayed({
