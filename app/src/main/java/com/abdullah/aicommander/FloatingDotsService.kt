@@ -248,7 +248,9 @@ class FloatingDotsService : Service() {
 
     private fun checkGreen(bitmap: Bitmap) {
         val p = greenParams ?: return
-        val sample = fullScreenSample(bitmap)
+        // Watch only the card area around the green marker, not unrelated
+        // changes elsewhere on the screen.
+        val sample = regionSample(bitmap, p) ?: return
         val previous = previousGreen
         previousGreen = sample
         if (!hasChanged(previous, sample) || System.currentTimeMillis() - lastGreen < 3500) return
@@ -259,9 +261,9 @@ class FloatingDotsService : Service() {
         val x = (p.x + dotSize / 2).toFloat()
         val y = (p.y + dotSize / 2).toFloat()
         green?.visibility = View.INVISIBLE
-        alertPress("النقطة الخضراء: تم تنفيذ الضغطة")
+        alertPress("النقطة الخضراء: تم اكتشاف تغير قرب البرقية")
         handler.postDelayed({
-            CommanderAccessibilityService.active?.runDotGesture(x, y, 90L)
+            CommanderAccessibilityService.active?.runDotGesture(x, y, 100L)
             handler.postDelayed({ green?.visibility = View.VISIBLE }, 250L)
         }, 100L)
     }
